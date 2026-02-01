@@ -50,6 +50,12 @@ from analysis.fibonacci import (
     check_multiple_stocks,
     format_fibonacci_message
 )
+from analysis.sentiment import (
+    get_vix_data,
+    get_market_sentiment,
+    format_vix_message,
+    format_dashboard_message
+)
 from bot.alert_monitor import get_monitor, run_alert_loop
 
 # ============================================================
@@ -134,6 +140,10 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 • `/alerts` - Check alert status
 • `/alerts on` - Enable auto notifications
 • `/alerts off` - Disable notifications
+
+**📈 Market Dashboard:**
+• `/dashboard` - Full market overview with Fear & Greed
+• `/vix` - Check VIX (Fear Index)
 
 **ℹ️ Info Commands:**
 • `/info SYMBOL` - Get detailed stock info
@@ -621,6 +631,54 @@ async def alerts_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(status, parse_mode='Markdown')
 
 
+async def vix_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Handle the /vix command.
+
+    Shows the current VIX (Volatility Index) value and what it means.
+    The VIX is often called the "Fear Index" - it rises when investors
+    are fearful and falls when they're confident.
+
+    Usage: /vix
+    """
+    await update.message.chat.send_action("typing")
+
+    # Fetch VIX data
+    vix = get_vix_data()
+
+    # Format and send response
+    response = format_vix_message(vix)
+    await update.message.reply_text(response, parse_mode='Markdown')
+
+
+async def dashboard_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Handle the /dashboard command.
+
+    Shows a comprehensive market overview including:
+    - Fear & Greed Index (based on VIX)
+    - VIX (Volatility Index)
+    - Major market indices (S&P 500, Dow, NASDAQ)
+    - Trading recommendation
+
+    This is similar to CNN's Fear & Greed Index dashboard.
+
+    Usage: /dashboard
+    """
+    status_msg = await update.message.reply_text(
+        "📊 Loading market dashboard..."
+    )
+
+    await update.message.chat.send_action("typing")
+
+    # Get full market sentiment
+    sentiment = get_market_sentiment()
+
+    # Format and send dashboard
+    response = format_dashboard_message(sentiment)
+    await status_msg.edit_text(response, parse_mode='Markdown')
+
+
 async def unknown_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """
     Handle unknown commands.
@@ -711,6 +769,8 @@ def run_bot():
     application.add_handler(CommandHandler("fib", fib_command))
     application.add_handler(CommandHandler("scan", scan_command))
     application.add_handler(CommandHandler("alerts", alerts_command))
+    application.add_handler(CommandHandler("vix", vix_command))
+    application.add_handler(CommandHandler("dashboard", dashboard_command))
 
     # Handle unknown commands (must be added last)
     application.add_handler(
