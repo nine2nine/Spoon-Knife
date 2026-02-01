@@ -56,6 +56,15 @@ from analysis.sentiment import (
     format_vix_message,
     format_dashboard_message
 )
+from analysis.indicators import (
+    calculate_rsi,
+    calculate_macd,
+    calculate_bollinger_bands,
+    calculate_sma,
+    calculate_volume_delta,
+    get_full_analysis,
+    format_analysis_message
+)
 from bot.alert_monitor import get_monitor, run_alert_loop
 
 # ============================================================
@@ -144,6 +153,12 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 **📈 Market Dashboard:**
 • `/dashboard` - Full market overview with Fear & Greed
 • `/vix` - Check VIX (Fear Index)
+
+**📉 Technical Indicators:**
+• `/analyze SYMBOL` - Full technical analysis
+• `/rsi SYMBOL` - RSI (overbought/oversold)
+• `/macd SYMBOL` - MACD trend/momentum
+• `/bb SYMBOL` - Bollinger Bands volatility
 
 **ℹ️ Info Commands:**
 • `/info SYMBOL` - Get detailed stock info
@@ -679,6 +694,224 @@ async def dashboard_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await status_msg.edit_text(response, parse_mode='Markdown')
 
 
+async def rsi_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Handle the /rsi command.
+
+    Shows the Relative Strength Index for a stock.
+    RSI measures momentum - overbought (>70) or oversold (<30).
+
+    Usage: /rsi SYMBOL
+    Example: /rsi NVDA
+    """
+    if not context.args:
+        await update.message.reply_text(
+            "❓ Please provide a stock symbol.\n\n"
+            "Usage: `/rsi SYMBOL`\n"
+            "Example: `/rsi NVDA`",
+            parse_mode='Markdown'
+        )
+        return
+
+    symbol = context.args[0].upper()
+    await update.message.chat.send_action("typing")
+
+    rsi = calculate_rsi(symbol)
+
+    if rsi.get('error'):
+        await update.message.reply_text(f"❌ Error: {rsi['error']}")
+        return
+
+    # Emoji based on signal
+    if rsi['signal'] == 'overbought':
+        emoji = "🔴"
+    elif rsi['signal'] == 'oversold':
+        emoji = "🟢"
+    elif rsi['signal'] == 'bullish':
+        emoji = "📈"
+    elif rsi['signal'] == 'bearish':
+        emoji = "📉"
+    else:
+        emoji = "🟡"
+
+    response = f"""
+📊 **{symbol} RSI Analysis**
+
+**RSI ({rsi['period']}):** {rsi['value']} {emoji}
+
+**Signal:** {rsi['signal'].replace('_', ' ').title()}
+
+**Interpretation:**
+• RSI > 70: Overbought (consider selling)
+• RSI < 30: Oversold (consider buying)
+• RSI 30-70: Normal range
+
+**Recommendation:**
+💡 {rsi['recommendation']}
+"""
+    await update.message.reply_text(response, parse_mode='Markdown')
+
+
+async def macd_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Handle the /macd command.
+
+    Shows MACD (Moving Average Convergence Divergence).
+    MACD shows trend direction and momentum.
+
+    Usage: /macd SYMBOL
+    Example: /macd NVDA
+    """
+    if not context.args:
+        await update.message.reply_text(
+            "❓ Please provide a stock symbol.\n\n"
+            "Usage: `/macd SYMBOL`\n"
+            "Example: `/macd NVDA`",
+            parse_mode='Markdown'
+        )
+        return
+
+    symbol = context.args[0].upper()
+    await update.message.chat.send_action("typing")
+
+    macd = calculate_macd(symbol)
+
+    if macd.get('error'):
+        await update.message.reply_text(f"❌ Error: {macd['error']}")
+        return
+
+    # Emoji based on signal
+    if 'bullish' in macd['signal']:
+        emoji = "🟢"
+    elif 'bearish' in macd['signal']:
+        emoji = "🔴"
+    else:
+        emoji = "🟡"
+
+    crossover_text = ""
+    if macd.get('crossover'):
+        cross_emoji = "⚡"
+        crossover_text = f"\n**Crossover:** {cross_emoji} {macd['crossover'].replace('_', ' ').title()}"
+
+    response = f"""
+📊 **{symbol} MACD Analysis**
+
+**Settings:** {macd['settings']}
+
+**Values:**
+• MACD Line: {macd['macd_line']}
+• Signal Line: {macd['signal_line']}
+• Histogram: {macd['histogram']} {emoji}
+{crossover_text}
+
+**Signal:** {macd['signal'].replace('_', ' ').title()}
+
+**Recommendation:**
+💡 {macd['recommendation']}
+"""
+    await update.message.reply_text(response, parse_mode='Markdown')
+
+
+async def bb_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Handle the /bb command.
+
+    Shows Bollinger Bands - volatility indicator.
+    Price near upper band = overbought, near lower = oversold.
+
+    Usage: /bb SYMBOL
+    Example: /bb NVDA
+    """
+    if not context.args:
+        await update.message.reply_text(
+            "❓ Please provide a stock symbol.\n\n"
+            "Usage: `/bb SYMBOL`\n"
+            "Example: `/bb NVDA`",
+            parse_mode='Markdown'
+        )
+        return
+
+    symbol = context.args[0].upper()
+    await update.message.chat.send_action("typing")
+
+    bb = calculate_bollinger_bands(symbol)
+
+    if bb.get('error'):
+        await update.message.reply_text(f"❌ Error: {bb['error']}")
+        return
+
+    # Emoji based on position
+    if bb['signal'] in ['above_upper', 'near_upper']:
+        emoji = "🔴"
+    elif bb['signal'] in ['below_lower', 'near_lower']:
+        emoji = "🟢"
+    else:
+        emoji = "🟡"
+
+    squeeze_text = "⚡ **Squeeze detected!** Expect volatility expansion." if bb.get('is_squeeze') else ""
+
+    response = f"""
+📊 **{symbol} Bollinger Bands**
+
+**Settings:** {bb['settings']}
+
+**Bands:**
+• Upper: ${bb['upper_band']}
+• Middle: ${bb['middle_band']}
+• Lower: ${bb['lower_band']}
+
+**Current:**
+• Price: ${bb['current_price']} {emoji}
+• %B: {bb['percent_b']} (0=lower, 1=upper)
+• Band Width: {bb['band_width']}%
+
+{squeeze_text}
+
+**Signal:** {bb['signal'].replace('_', ' ').title()}
+
+**Recommendation:**
+💡 {bb['recommendation']}
+"""
+    await update.message.reply_text(response, parse_mode='Markdown')
+
+
+async def analyze_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Handle the /analyze command.
+
+    Shows comprehensive technical analysis for a stock.
+    Combines RSI, MACD, Bollinger Bands, and Volume Delta.
+
+    Usage: /analyze SYMBOL
+    Example: /analyze NVDA
+    """
+    if not context.args:
+        await update.message.reply_text(
+            "❓ Please provide a stock symbol.\n\n"
+            "Usage: `/analyze SYMBOL`\n"
+            "Example: `/analyze NVDA`",
+            parse_mode='Markdown'
+        )
+        return
+
+    symbol = context.args[0].upper()
+
+    status_msg = await update.message.reply_text(
+        f"🔍 Analyzing {symbol}... (this may take a moment)"
+    )
+
+    await update.message.chat.send_action("typing")
+
+    analysis = get_full_analysis(symbol)
+
+    if analysis.get('error'):
+        await status_msg.edit_text(f"❌ Error: {analysis['error']}")
+        return
+
+    response = format_analysis_message(analysis)
+    await status_msg.edit_text(response, parse_mode='Markdown')
+
+
 async def unknown_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """
     Handle unknown commands.
@@ -771,6 +1004,10 @@ def run_bot():
     application.add_handler(CommandHandler("alerts", alerts_command))
     application.add_handler(CommandHandler("vix", vix_command))
     application.add_handler(CommandHandler("dashboard", dashboard_command))
+    application.add_handler(CommandHandler("rsi", rsi_command))
+    application.add_handler(CommandHandler("macd", macd_command))
+    application.add_handler(CommandHandler("bb", bb_command))
+    application.add_handler(CommandHandler("analyze", analyze_command))
 
     # Handle unknown commands (must be added last)
     application.add_handler(

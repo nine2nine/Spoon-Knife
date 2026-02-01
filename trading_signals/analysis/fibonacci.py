@@ -52,6 +52,14 @@ FIBONACCI_LEVELS = [
     (1.0, "100% (High)"),
 ]
 
+# Fibonacci extension levels (for price targets beyond the range)
+FIBONACCI_EXTENSIONS = [
+    (1.272, "127.2%"),
+    (1.618, "161.8%"),
+    (2.0, "200%"),
+    (2.618, "261.8%"),
+]
+
 # How close (in %) the price needs to be to a level to trigger an alert
 # For example, 2.0 means within 2% of the Fibonacci level
 DEFAULT_ALERT_THRESHOLD = 2.0
