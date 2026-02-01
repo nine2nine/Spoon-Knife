@@ -66,6 +66,19 @@ from analysis.indicators import (
     format_analysis_message
 )
 from bot.alert_monitor import get_monitor, run_alert_loop
+from market_data.stock_universe import (
+    get_popular_stocks,
+    get_sector_etfs,
+    get_major_indices,
+    get_available_categories,
+    search_stocks,
+    format_category_message,
+    MAGNIFICENT_7,
+    AI_SEMICONDUCTOR,
+    GROWTH_STOCKS,
+    SECTOR_ETFS,
+    POPULAR_ETFS
+)
 
 # ============================================================
 # LOGGING SETUP
@@ -137,6 +150,18 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 • `/remove SYMBOL` - Remove from watchlist
   Example: `/remove AAPL`
 
+**🌍 Market Exploration:**
+• `/popular` - Browse popular stock categories
+  Example: `/popular ai` (AI stocks)
+  Example: `/popular dividend` (dividend stocks)
+• `/top` - Show Magnificent 7 prices
+  Example: `/top ai` (AI stock prices)
+• `/sectors` - All sector ETFs with prices
+• `/indices` - Major market indices
+• `/movers` - Today's biggest gainers/losers
+• `/search TERM` - Search for any stock
+  Example: `/search nvidia`
+
 **📐 Fibonacci Analysis:**
 • `/fib SYMBOL` - Show Fibonacci support/resistance
   Example: `/fib NVDA`
@@ -167,6 +192,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 **Tips:**
 • Stock symbols are not case-sensitive (nvda = NVDA)
+• Use `/check SYMBOL` to check ANY stock, not just watchlist
 • Prices are fetched from Yahoo Finance
 • Market data may be delayed up to 15 minutes
 """
@@ -928,6 +954,382 @@ async def analyze_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await status_msg.edit_text(response, parse_mode='Markdown')
 
 
+async def popular_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Handle the /popular command.
+
+    Shows popular stocks by category - tech, AI, growth, dividend, etc.
+    This makes it easy to explore stocks beyond your personal watchlist.
+
+    Usage:
+        /popular              - Show available categories
+        /popular magnificent7 - Show Magnificent 7 stocks
+        /popular ai           - Show AI/Semiconductor stocks
+        /popular growth       - Show growth stocks
+        /popular dividend     - Show dividend stocks
+    """
+    # If no category provided, show the menu
+    if not context.args:
+        categories = get_available_categories()
+
+        response = """
+📊 **Popular Stock Categories**
+
+Choose a category to explore:
+
+• `/popular magnificent7` - Mega-cap tech (AAPL, MSFT, NVDA...)
+• `/popular ai` - AI & Semiconductors (NVDA, AMD, TSM...)
+• `/popular growth` - High-growth stocks (PLTR, CRWD, SNOW...)
+• `/popular dividend` - Dividend/Value stocks (KO, JNJ, VZ...)
+• `/popular financial` - Banks & Finance (JPM, V, MA...)
+• `/popular healthcare` - Pharma & Biotech (PFE, LLY, UNH...)
+• `/popular consumer` - Consumer & Retail (WMT, NKE, DIS...)
+• `/popular sectors` - Sector ETFs (XLK, XLF, XLE...)
+• `/popular etfs` - Popular ETFs (SPY, QQQ, GLD...)
+• `/popular indices` - Market indices (S&P, Dow, NASDAQ)
+
+Use `/check SYMBOL` for price or `/analyze SYMBOL` for analysis.
+"""
+        await update.message.reply_text(response, parse_mode='Markdown')
+        return
+
+    # Get the category
+    category = context.args[0].lower()
+    await update.message.chat.send_action("typing")
+
+    # Format and send the category stocks
+    response = format_category_message(category)
+    await update.message.reply_text(response, parse_mode='Markdown')
+
+
+async def top_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Handle the /top command.
+
+    Shows current prices for the most-watched stocks (Magnificent 7).
+    This is a quick way to check major tech stocks.
+
+    Usage:
+        /top           - Show Magnificent 7 prices
+        /top ai        - Show AI/semiconductor prices
+        /top sectors   - Show sector ETF prices
+    """
+    # Determine which category to show
+    category = "magnificent7"  # default
+    if context.args:
+        category = context.args[0].lower()
+
+    stocks = get_popular_stocks(category)
+
+    # Get display name
+    display_names = {
+        "magnificent7": "Magnificent 7",
+        "ai": "AI & Semiconductors",
+        "growth": "Growth Stocks",
+        "dividend": "Dividend Stocks",
+        "sectors": "Sector ETFs",
+        "etfs": "Popular ETFs",
+    }
+    title = display_names.get(category, category.title())
+
+    status_msg = await update.message.reply_text(
+        f"📊 Fetching {title} prices..."
+    )
+
+    await update.message.chat.send_action("typing")
+
+    # Fetch quotes for all stocks in category
+    symbols = list(stocks.keys())
+    quotes = get_multiple_quotes(symbols)
+
+    # Build response
+    lines = [f"📊 **{title} - Live Prices**", ""]
+
+    gainers = []
+    losers = []
+    unchanged = []
+
+    for quote in quotes:
+        formatted = format_quote_message(quote)
+        change = quote.get('change', 0) or 0
+
+        if change > 0:
+            gainers.append(formatted)
+        elif change < 0:
+            losers.append(formatted)
+        else:
+            unchanged.append(formatted)
+
+    if gainers:
+        lines.append("**📈 Gainers:**")
+        lines.extend(gainers)
+        lines.append("")
+
+    if losers:
+        lines.append("**📉 Losers:**")
+        lines.extend(losers)
+        lines.append("")
+
+    if unchanged:
+        lines.append("**➖ Unchanged:**")
+        lines.extend(unchanged)
+
+    lines.append("")
+    lines.append("Use `/analyze SYMBOL` for full technical analysis.")
+
+    response = "\n".join(lines)
+    await status_msg.edit_text(response, parse_mode='Markdown')
+
+
+async def sectors_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Handle the /sectors command.
+
+    Shows all sector ETFs with current prices.
+    Great for seeing which sectors are leading or lagging.
+
+    Usage: /sectors
+    """
+    sectors = get_sector_etfs()
+
+    status_msg = await update.message.reply_text(
+        f"📊 Fetching prices for {len(sectors)} sector ETFs..."
+    )
+
+    await update.message.chat.send_action("typing")
+
+    # Fetch quotes
+    symbols = list(sectors.keys())
+    quotes = get_multiple_quotes(symbols)
+
+    # Sort by performance (best to worst)
+    quotes_with_desc = []
+    for quote in quotes:
+        symbol = quote.get('symbol', '')
+        quote['description'] = sectors.get(symbol, '')
+        quotes_with_desc.append(quote)
+
+    # Sort by change percent
+    quotes_with_desc.sort(
+        key=lambda x: x.get('change_percent', 0) or 0,
+        reverse=True
+    )
+
+    # Build response
+    lines = [
+        "📊 **Sector ETFs - Performance**",
+        "",
+        "**Today's Sector Leaders & Laggards:**",
+        ""
+    ]
+
+    for quote in quotes_with_desc:
+        symbol = quote.get('symbol', '?')
+        price = quote.get('price', 0)
+        change_pct = quote.get('change_percent', 0) or 0
+        desc = quote.get('description', '')
+
+        # Color based on performance
+        if change_pct > 0:
+            emoji = "🟢"
+            sign = "+"
+        elif change_pct < 0:
+            emoji = "🔴"
+            sign = ""
+        else:
+            emoji = "⚪"
+            sign = ""
+
+        lines.append(f"{emoji} **{symbol}** ${price:.2f} ({sign}{change_pct:.2f}%)")
+        lines.append(f"   └─ {desc}")
+
+    lines.append("")
+    lines.append("💡 Use `/fib SYMBOL` for support/resistance levels.")
+
+    response = "\n".join(lines)
+    await status_msg.edit_text(response, parse_mode='Markdown')
+
+
+async def indices_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Handle the /indices command.
+
+    Shows major market indices with current values.
+    Useful for quick market overview.
+
+    Usage: /indices
+    """
+    indices = get_major_indices()
+
+    await update.message.chat.send_action("typing")
+
+    # Fetch quotes
+    symbols = list(indices.keys())
+    quotes = get_multiple_quotes(symbols)
+
+    # Build response
+    lines = [
+        "📈 **Major Market Indices**",
+        ""
+    ]
+
+    for quote in quotes:
+        symbol = quote.get('symbol', '?')
+        price = quote.get('price', 0)
+        change = quote.get('change', 0) or 0
+        change_pct = quote.get('change_percent', 0) or 0
+        desc = indices.get(symbol, '')
+
+        # Color based on performance
+        if change > 0:
+            emoji = "🟢"
+            sign = "+"
+        elif change < 0:
+            emoji = "🔴"
+            sign = ""
+        else:
+            emoji = "⚪"
+            sign = ""
+
+        # Format based on type
+        if symbol == "^VIX":
+            lines.append(f"😨 **VIX (Fear Index):** {price:.2f} ({sign}{change_pct:.2f}%)")
+        elif symbol == "^TNX":
+            lines.append(f"💵 **10Y Treasury Yield:** {price:.2f}% ({sign}{change:.2f})")
+        else:
+            lines.append(f"{emoji} **{desc.split(' - ')[0]}:** {price:,.2f} ({sign}{change_pct:.2f}%)")
+
+    lines.append("")
+    lines.append("Use `/dashboard` for full market sentiment analysis.")
+
+    response = "\n".join(lines)
+    await update.message.reply_text(response, parse_mode='Markdown')
+
+
+async def search_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Handle the /search command.
+
+    Search for stocks by symbol or company name across all categories.
+
+    Usage:
+        /search nvidia    - Search for NVIDIA
+        /search apple     - Search for Apple
+        /search bank      - Search for bank-related stocks
+    """
+    if not context.args:
+        await update.message.reply_text(
+            "❓ Please provide a search term.\n\n"
+            "Usage: `/search TERM`\n"
+            "Examples:\n"
+            "  `/search nvidia` - Find NVIDIA\n"
+            "  `/search bank` - Find bank stocks\n"
+            "  `/search etf` - Find ETFs",
+            parse_mode='Markdown'
+        )
+        return
+
+    query = " ".join(context.args)
+    await update.message.chat.send_action("typing")
+
+    # Search for matching stocks
+    results = search_stocks(query)
+
+    if not results:
+        await update.message.reply_text(
+            f"🔍 No stocks found matching '{query}'.\n\n"
+            "Try a different search term or use `/popular` to browse categories."
+        )
+        return
+
+    # Limit results to 15
+    results = results[:15]
+
+    lines = [
+        f"🔍 **Search Results for '{query}'**",
+        f"Found {len(results)} match(es):",
+        ""
+    ]
+
+    for symbol, desc, category in results:
+        lines.append(f"• **{symbol}** - {desc}")
+        lines.append(f"  └─ Category: _{category}_")
+
+    if len(results) == 15:
+        lines.append("")
+        lines.append("_(Showing first 15 results)_")
+
+    lines.append("")
+    lines.append("Use `/check SYMBOL` for price or `/analyze SYMBOL` for analysis.")
+
+    response = "\n".join(lines)
+    await update.message.reply_text(response, parse_mode='Markdown')
+
+
+async def movers_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Handle the /movers command.
+
+    Shows top gainers and losers from popular stocks.
+    Great for finding momentum opportunities.
+
+    Usage: /movers
+    """
+    status_msg = await update.message.reply_text(
+        "📊 Scanning for top movers..."
+    )
+
+    await update.message.chat.send_action("typing")
+
+    # Collect stocks from multiple categories
+    all_stocks = {}
+    all_stocks.update(MAGNIFICENT_7)
+    all_stocks.update(AI_SEMICONDUCTOR)
+    all_stocks.update(GROWTH_STOCKS)
+
+    # Fetch quotes
+    symbols = list(all_stocks.keys())
+    quotes = get_multiple_quotes(symbols)
+
+    # Sort by absolute change percent
+    quotes_sorted = sorted(
+        quotes,
+        key=lambda x: abs(x.get('change_percent', 0) or 0),
+        reverse=True
+    )
+
+    # Separate gainers and losers
+    gainers = [q for q in quotes_sorted if (q.get('change_percent', 0) or 0) > 0][:5]
+    losers = [q for q in quotes_sorted if (q.get('change_percent', 0) or 0) < 0][:5]
+
+    lines = [
+        "📊 **Today's Top Movers**",
+        "",
+        "**🚀 Biggest Gainers:**"
+    ]
+
+    for quote in gainers:
+        symbol = quote.get('symbol', '?')
+        price = quote.get('price', 0)
+        change_pct = quote.get('change_percent', 0) or 0
+        lines.append(f"  🟢 **{symbol}** ${price:.2f} (+{change_pct:.2f}%)")
+
+    lines.append("")
+    lines.append("**📉 Biggest Losers:**")
+
+    for quote in losers:
+        symbol = quote.get('symbol', '?')
+        price = quote.get('price', 0)
+        change_pct = quote.get('change_percent', 0) or 0
+        lines.append(f"  🔴 **{symbol}** ${price:.2f} ({change_pct:.2f}%)")
+
+    lines.append("")
+    lines.append("Use `/analyze SYMBOL` for full technical analysis.")
+
+    response = "\n".join(lines)
+    await status_msg.edit_text(response, parse_mode='Markdown')
+
+
 async def unknown_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """
     Handle unknown commands.
@@ -1024,6 +1426,14 @@ def run_bot():
     application.add_handler(CommandHandler("macd", macd_command))
     application.add_handler(CommandHandler("bb", bb_command))
     application.add_handler(CommandHandler("analyze", analyze_command))
+
+    # Market exploration commands
+    application.add_handler(CommandHandler("popular", popular_command))
+    application.add_handler(CommandHandler("top", top_command))
+    application.add_handler(CommandHandler("sectors", sectors_command))
+    application.add_handler(CommandHandler("indices", indices_command))
+    application.add_handler(CommandHandler("search", search_command))
+    application.add_handler(CommandHandler("movers", movers_command))
 
     # Handle unknown commands (must be added last)
     application.add_handler(

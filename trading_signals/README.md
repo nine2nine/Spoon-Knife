@@ -61,6 +61,20 @@ Open Telegram, find your bot, and send `/start`!
 | `/remove SYMBOL` | Remove stock from watchlist | `/remove BYND` |
 | `/info SYMBOL` | Get detailed stock info | `/info TSLA` |
 
+### Market Exploration Commands
+
+| Command | Description | Example |
+|---------|-------------|---------|
+| `/popular` | Browse popular stock categories | `/popular` |
+| `/popular ai` | Show AI/semiconductor stocks | `/popular ai` |
+| `/popular dividend` | Show dividend stocks | `/popular dividend` |
+| `/top` | Show Magnificent 7 with prices | `/top` |
+| `/top ai` | Show AI stocks with prices | `/top ai` |
+| `/sectors` | All sector ETFs with prices | `/sectors` |
+| `/indices` | Major market indices | `/indices` |
+| `/movers` | Today's biggest gainers/losers | `/movers` |
+| `/search TERM` | Search for any stock | `/search nvidia` |
+
 ### Fibonacci Analysis Commands
 
 | Command | Description | Example |
@@ -84,6 +98,35 @@ Open Telegram, find your bot, and send `/start`!
 | `/alerts` | Check alert status | `/alerts` |
 | `/alerts on` | Enable automatic notifications | `/alerts on` |
 | `/alerts off` | Disable notifications | `/alerts off` |
+
+## Exploring Stocks Beyond Your Watchlist
+
+The bot includes a comprehensive stock universe with curated lists of popular stocks, ETFs, and indices. You can check ANY stock using `/check SYMBOL` or `/analyze SYMBOL`.
+
+### Available Categories
+
+Use `/popular CATEGORY` to browse:
+
+| Category | Description | Examples |
+|----------|-------------|----------|
+| `magnificent7` | Mega-cap tech stocks | AAPL, MSFT, NVDA, GOOGL, AMZN, META, TSLA |
+| `ai` | AI & Semiconductors | NVDA, AMD, TSM, AVGO, QCOM, ARM |
+| `growth` | High-growth stocks | PLTR, CRWD, SNOW, NET, SHOP, COIN |
+| `dividend` | Dividend/value stocks | KO, JNJ, PG, VZ, XOM, O |
+| `financial` | Banks & finance | JPM, BAC, V, MA, GS, BRK-B |
+| `healthcare` | Pharma & biotech | PFE, LLY, UNH, JNJ, ABBV |
+| `consumer` | Consumer & retail | WMT, COST, MCD, NKE, DIS, NFLX |
+| `sectors` | Sector ETFs (SPDR) | XLK, XLF, XLE, XLV, XLY |
+| `etfs` | Popular ETFs | SPY, QQQ, IWM, GLD, TLT, ARKK |
+| `indices` | Market indices | S&P 500, Dow, NASDAQ, VIX |
+
+### Quick Commands
+
+- `/top` - See Magnificent 7 prices at a glance
+- `/sectors` - Compare all sector performances
+- `/indices` - Check major index levels
+- `/movers` - Find today's biggest gainers and losers
+- `/search nvidia` - Search for any stock by name
 
 ## Market Dashboard Guide
 
