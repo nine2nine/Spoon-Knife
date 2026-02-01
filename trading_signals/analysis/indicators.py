@@ -121,27 +121,41 @@ def calculate_rsi(symbol: str, period: int = 14, data_period: str = "3mo") -> di
             rs = avg_gains[-1] / avg_losses[-1]
             rsi_value = 100 - (100 / (1 + rs))
 
-        # Determine signal
-        if rsi_value >= 70:
+        # Determine signal and action
+        if rsi_value >= 80:
+            signal = "extremely_overbought"
+            action = "TAKE PROFITS"
+            recommendation = "Strong sell signal - stock is extremely overbought. Consider taking profits."
+        elif rsi_value >= 70:
             signal = "overbought"
-            recommendation = "Consider selling - stock may be overvalued"
+            action = "TAKE PROFITS"
+            recommendation = "Sell signal - stock is overbought. Consider taking partial profits."
+        elif rsi_value <= 20:
+            signal = "extremely_oversold"
+            action = "BUY"
+            recommendation = "Strong buy signal - stock is extremely oversold. Potential bounce opportunity."
         elif rsi_value <= 30:
             signal = "oversold"
-            recommendation = "Consider buying - stock may be undervalued"
+            action = "BUY"
+            recommendation = "Buy signal - stock is oversold. Consider accumulating."
         elif rsi_value >= 60:
             signal = "bullish"
-            recommendation = "Momentum is positive"
+            action = "HOLD"
+            recommendation = "Bullish momentum - hold positions. Not ideal for new entries."
         elif rsi_value <= 40:
             signal = "bearish"
-            recommendation = "Momentum is negative"
+            action = "HOLD/REDUCE"
+            recommendation = "Bearish momentum - consider reducing exposure or wait for oversold."
         else:
             signal = "neutral"
-            recommendation = "No clear momentum signal"
+            action = "HOLD"
+            recommendation = "Neutral zone - no clear signal. Follow other indicators."
 
         return {
             "symbol": symbol.upper(),
             "value": round(rsi_value, 2),
             "signal": signal,
+            "action": action,
             "recommendation": recommendation,
             "period": period,
             "error": None
@@ -237,24 +251,42 @@ def calculate_macd(
             elif current_histogram < 0 and prev_histogram >= 0:
                 crossover = "bearish_crossover"
 
-        # Determine signal
+        # Determine signal and action
         if current_histogram > 0:
             if crossover == "bullish_crossover":
                 signal = "strong_bullish"
-                recommendation = "MACD crossed above signal - potential buy"
+                action = "BUY"
+                recommendation = "BUY signal - MACD just crossed above signal line. Fresh bullish momentum."
             else:
-                signal = "bullish"
-                recommendation = "MACD above signal - bullish momentum"
+                # Check if histogram is increasing (momentum building)
+                prev_hist = histogram.iloc[-2] if len(histogram) >= 2 else 0
+                if current_histogram > prev_hist:
+                    signal = "bullish_accelerating"
+                    action = "HOLD/BUY"
+                    recommendation = "Bullish momentum accelerating. Hold or add to positions."
+                else:
+                    signal = "bullish_weakening"
+                    action = "HOLD"
+                    recommendation = "Bullish but momentum slowing. Hold, watch for crossover."
         elif current_histogram < 0:
             if crossover == "bearish_crossover":
                 signal = "strong_bearish"
-                recommendation = "MACD crossed below signal - potential sell"
+                action = "TAKE PROFITS"
+                recommendation = "SELL signal - MACD just crossed below signal. Consider taking profits."
             else:
-                signal = "bearish"
-                recommendation = "MACD below signal - bearish momentum"
+                prev_hist = histogram.iloc[-2] if len(histogram) >= 2 else 0
+                if current_histogram < prev_hist:
+                    signal = "bearish_accelerating"
+                    action = "REDUCE/SELL"
+                    recommendation = "Bearish momentum accelerating. Reduce exposure or sell."
+                else:
+                    signal = "bearish_weakening"
+                    action = "HOLD"
+                    recommendation = "Bearish but selling pressure easing. Watch for reversal."
         else:
             signal = "neutral"
-            recommendation = "MACD at signal line - no clear direction"
+            action = "HOLD"
+            recommendation = "MACD at signal line - wait for clear direction."
 
         return {
             "symbol": symbol.upper(),
@@ -262,6 +294,7 @@ def calculate_macd(
             "signal_line": round(current_signal, 4),
             "histogram": round(current_histogram, 4),
             "signal": signal,
+            "action": action,
             "crossover": crossover,
             "recommendation": recommendation,
             "settings": f"{fast_period}/{slow_period}/{signal_period}",
@@ -365,25 +398,38 @@ def calculate_bollinger_bands(
         avg_width = ((upper_band - lower_band) / middle_band * 100).mean()
         is_squeeze = band_width < avg_width * 0.8
 
-        # Determine signal
+        # Determine signal and action
         if current_price > current_upper:
             signal = "above_upper"
-            recommendation = "Price above upper band - strong momentum or overbought"
+            action = "TAKE PROFITS"
+            recommendation = "SELL signal - Price broke above upper band. Overbought, consider taking profits."
         elif current_price < current_lower:
             signal = "below_lower"
-            recommendation = "Price below lower band - strong selling or oversold"
-        elif percent_b > 0.8:
+            action = "BUY"
+            recommendation = "BUY signal - Price broke below lower band. Oversold, potential bounce."
+        elif percent_b > 0.9:
             signal = "near_upper"
-            recommendation = "Price near upper band - watch for resistance"
-        elif percent_b < 0.2:
+            action = "TAKE PROFITS"
+            recommendation = "Near resistance - consider taking partial profits at upper band."
+        elif percent_b > 0.8:
+            signal = "approaching_upper"
+            action = "HOLD"
+            recommendation = "Approaching upper band. Watch for reversal or breakout."
+        elif percent_b < 0.1:
             signal = "near_lower"
-            recommendation = "Price near lower band - watch for support"
+            action = "BUY"
+            recommendation = "Near support - good buying opportunity at lower band."
+        elif percent_b < 0.2:
+            signal = "approaching_lower"
+            action = "HOLD/BUY"
+            recommendation = "Approaching lower band. Watch for support bounce."
         else:
             signal = "neutral"
-            recommendation = "Price within normal range"
+            action = "HOLD"
+            recommendation = "Price within bands. No extreme signal."
 
         if is_squeeze:
-            recommendation += " (Squeeze detected - expect volatility expansion)"
+            recommendation += " ⚡ SQUEEZE: Low volatility, expect big move soon!"
 
         return {
             "symbol": symbol.upper(),
@@ -395,6 +441,7 @@ def calculate_bollinger_bands(
             "percent_b": round(percent_b, 3),
             "is_squeeze": is_squeeze,
             "signal": signal,
+            "action": action,
             "recommendation": recommendation,
             "settings": f"{period} SMA, {std_dev}σ",
             "error": None
@@ -776,22 +823,35 @@ def calculate_volume_delta(
         else:
             delta_trend = "flat"
 
-        # Determine signal
-        if buy_pressure > 60 and delta_trend == "rising":
+        # Determine signal and action
+        if buy_pressure > 65 and delta_trend == "rising":
             signal = "strong_buying"
-            recommendation = "Strong buying pressure - bullish"
-        elif buy_pressure > 55:
+            action = "BUY"
+            recommendation = "BUY signal - Strong institutional buying. Accumulation phase."
+        elif buy_pressure > 60 and delta_trend == "rising":
             signal = "buying"
-            recommendation = "Moderate buying pressure"
-        elif buy_pressure < 40 and delta_trend == "falling":
+            action = "HOLD/BUY"
+            recommendation = "Buying pressure increasing. Good for entries or adding."
+        elif buy_pressure > 55:
+            signal = "mild_buying"
+            action = "HOLD"
+            recommendation = "Mild buying pressure. Trend supportive."
+        elif buy_pressure < 35 and delta_trend == "falling":
             signal = "strong_selling"
-            recommendation = "Strong selling pressure - bearish"
-        elif buy_pressure < 45:
+            action = "TAKE PROFITS"
+            recommendation = "SELL signal - Heavy distribution. Consider taking profits."
+        elif buy_pressure < 40 and delta_trend == "falling":
             signal = "selling"
-            recommendation = "Moderate selling pressure"
+            action = "REDUCE"
+            recommendation = "Selling pressure accelerating. Reduce exposure."
+        elif buy_pressure < 45:
+            signal = "mild_selling"
+            action = "HOLD"
+            recommendation = "Mild selling pressure. Watch for continuation."
         else:
             signal = "neutral"
-            recommendation = "Balanced buy/sell pressure"
+            action = "HOLD"
+            recommendation = "Balanced volume. No clear institutional bias."
 
         return {
             "symbol": symbol.upper(),
@@ -801,6 +861,7 @@ def calculate_volume_delta(
             "sell_pressure_pct": round(100 - buy_pressure, 1),
             "delta_trend": delta_trend,
             "signal": signal,
+            "action": action,
             "recommendation": recommendation,
             "note": "Approximation using OHLCV data - not actual order flow",
             "error": None
@@ -837,41 +898,90 @@ def get_full_analysis(symbol: str) -> dict:
         sma = calculate_sma(symbol)
         delta = calculate_volume_delta(symbol)
 
-        # Count bullish/bearish signals
+        # Count bullish/bearish signals and actions
         bullish = 0
         bearish = 0
+        buy_signals = 0
+        sell_signals = 0
 
         # RSI
-        if rsi.get('signal') in ['oversold', 'bullish']:
+        rsi_action = rsi.get('action', '')
+        if rsi.get('signal') in ['oversold', 'extremely_oversold', 'bullish']:
             bullish += 1
-        elif rsi.get('signal') in ['overbought', 'bearish']:
+        elif rsi.get('signal') in ['overbought', 'extremely_overbought', 'bearish']:
             bearish += 1
+        if 'BUY' in rsi_action:
+            buy_signals += 1
+        if 'TAKE PROFITS' in rsi_action or 'SELL' in rsi_action:
+            sell_signals += 1
 
         # MACD
+        macd_action = macd.get('action', '')
         if 'bullish' in str(macd.get('signal', '')):
             bullish += 1
         elif 'bearish' in str(macd.get('signal', '')):
             bearish += 1
+        if 'BUY' in macd_action:
+            buy_signals += 1
+        if 'TAKE PROFITS' in macd_action or 'SELL' in macd_action:
+            sell_signals += 1
 
         # Bollinger Bands
+        bb_action = bb.get('action', '')
         if bb.get('signal') in ['below_lower', 'near_lower']:
             bullish += 1
         elif bb.get('signal') in ['above_upper', 'near_upper']:
             bearish += 1
+        if 'BUY' in bb_action:
+            buy_signals += 1
+        if 'TAKE PROFITS' in bb_action or 'SELL' in bb_action:
+            sell_signals += 1
 
         # Volume Delta
+        delta_action = delta.get('action', '')
         if 'buying' in str(delta.get('signal', '')):
             bullish += 1
         elif 'selling' in str(delta.get('signal', '')):
             bearish += 1
+        if 'BUY' in delta_action:
+            buy_signals += 1
+        if 'TAKE PROFITS' in delta_action or 'SELL' in delta_action or 'REDUCE' in delta_action:
+            sell_signals += 1
 
-        # Determine overall signal
-        if bullish > bearish + 1:
+        # Determine overall signal and action
+        if bullish >= bearish + 2:
             overall = "bullish"
-        elif bearish > bullish + 1:
+        elif bearish >= bullish + 2:
             overall = "bearish"
+        elif bullish > bearish:
+            overall = "slightly_bullish"
+        elif bearish > bullish:
+            overall = "slightly_bearish"
         else:
             overall = "neutral"
+
+        # Determine overall action recommendation
+        if buy_signals >= 3:
+            overall_action = "STRONG BUY"
+            action_detail = "Multiple indicators suggest buying opportunity."
+        elif buy_signals >= 2 and sell_signals == 0:
+            overall_action = "BUY"
+            action_detail = "Good setup for new positions."
+        elif sell_signals >= 3:
+            overall_action = "STRONG SELL"
+            action_detail = "Multiple indicators suggest taking profits."
+        elif sell_signals >= 2 and buy_signals == 0:
+            overall_action = "TAKE PROFITS"
+            action_detail = "Consider reducing exposure."
+        elif buy_signals > sell_signals:
+            overall_action = "LEAN BUY"
+            action_detail = "More buy signals than sell. Watch for confirmation."
+        elif sell_signals > buy_signals:
+            overall_action = "LEAN SELL"
+            action_detail = "More sell signals than buy. Consider profits."
+        else:
+            overall_action = "HOLD"
+            action_detail = "Mixed signals. Wait for clearer setup."
 
         return {
             "symbol": symbol.upper(),
@@ -882,7 +992,11 @@ def get_full_analysis(symbol: str) -> dict:
             "volume_delta": delta,
             "bullish_signals": bullish,
             "bearish_signals": bearish,
+            "buy_signals": buy_signals,
+            "sell_signals": sell_signals,
             "overall_signal": overall,
+            "overall_action": overall_action,
+            "action_detail": action_detail,
             "error": None
         }
 
@@ -909,61 +1023,80 @@ def format_analysis_message(analysis: dict) -> str:
     bb = analysis.get('bollinger_bands', {})
     delta = analysis.get('volume_delta', {})
     overall = analysis.get('overall_signal', 'neutral')
+    overall_action = analysis.get('overall_action', 'HOLD')
+    action_detail = analysis.get('action_detail', '')
+
+    # Action emoji
+    if 'BUY' in overall_action:
+        action_emoji = "🟢"
+    elif 'SELL' in overall_action or 'PROFIT' in overall_action:
+        action_emoji = "🔴"
+    else:
+        action_emoji = "🟡"
 
     # Overall emoji
-    if overall == "bullish":
-        overall_emoji = "🟢"
-    elif overall == "bearish":
-        overall_emoji = "🔴"
+    if 'bullish' in overall:
+        overall_emoji = "📈"
+    elif 'bearish' in overall:
+        overall_emoji = "📉"
     else:
-        overall_emoji = "🟡"
+        overall_emoji = "➖"
 
     lines = [
         f"📊 **{symbol} Technical Analysis**",
         f"",
-        f"**Overall Signal:** {overall_emoji} {overall.upper()}",
-        f"Bullish: {analysis['bullish_signals']} | Bearish: {analysis['bearish_signals']}",
-        f"",
         f"━━━━━━━━━━━━━━━━━━━━━",
+        f"🎯 **ACTION: {action_emoji} {overall_action}**",
+        f"_{action_detail}_",
+        f"━━━━━━━━━━━━━━━━━━━━━",
+        f"",
+        f"**Trend:** {overall_emoji} {overall.replace('_', ' ').title()}",
+        f"Buy Signals: {analysis.get('buy_signals', 0)} | Sell Signals: {analysis.get('sell_signals', 0)}",
         f"",
     ]
 
-    # RSI
+    # RSI with action
     if not rsi.get('error'):
-        rsi_emoji = "🟢" if rsi['signal'] in ['oversold', 'bullish'] else "🔴" if rsi['signal'] in ['overbought', 'bearish'] else "🟡"
-        lines.append(f"**RSI ({rsi['period']}):** {rsi['value']} {rsi_emoji}")
-        lines.append(f"   → {rsi['recommendation']}")
+        rsi_action = rsi.get('action', 'HOLD')
+        rsi_emoji = "🟢" if 'BUY' in rsi_action else "🔴" if 'PROFIT' in rsi_action or 'SELL' in rsi_action else "🟡"
+        lines.append(f"**RSI ({rsi['period']}):** {rsi['value']} → {rsi_emoji} {rsi_action}")
+        lines.append(f"   _{rsi['recommendation']}_")
         lines.append("")
 
-    # MACD
+    # MACD with action
     if not macd.get('error'):
-        macd_emoji = "🟢" if 'bullish' in macd['signal'] else "🔴" if 'bearish' in macd['signal'] else "🟡"
-        lines.append(f"**MACD ({macd['settings']}):** {macd_emoji}")
-        lines.append(f"   MACD: {macd['macd_line']} | Signal: {macd['signal_line']}")
-        lines.append(f"   Histogram: {macd['histogram']}")
+        macd_action = macd.get('action', 'HOLD')
+        macd_emoji = "🟢" if 'BUY' in macd_action else "🔴" if 'PROFIT' in macd_action or 'SELL' in macd_action else "🟡"
+        lines.append(f"**MACD ({macd['settings']}):** → {macd_emoji} {macd_action}")
+        lines.append(f"   Line: {macd['macd_line']} | Signal: {macd['signal_line']} | Hist: {macd['histogram']}")
         if macd.get('crossover'):
             lines.append(f"   ⚡ {macd['crossover'].replace('_', ' ').title()}")
+        lines.append(f"   _{macd['recommendation']}_")
         lines.append("")
 
-    # Bollinger Bands
+    # Bollinger Bands with action
     if not bb.get('error'):
-        lines.append(f"**Bollinger Bands ({bb['settings']}):**")
-        lines.append(f"   Upper: ${bb['upper_band']} | Mid: ${bb['middle_band']} | Lower: ${bb['lower_band']}")
-        lines.append(f"   Price: ${bb['current_price']} (%B: {bb['percent_b']})")
+        bb_action = bb.get('action', 'HOLD')
+        bb_emoji = "🟢" if 'BUY' in bb_action else "🔴" if 'PROFIT' in bb_action or 'SELL' in bb_action else "🟡"
+        lines.append(f"**Bollinger Bands:** → {bb_emoji} {bb_action}")
+        lines.append(f"   Price ${bb['current_price']} | %B: {bb['percent_b']}")
+        lines.append(f"   Range: ${bb['lower_band']} - ${bb['upper_band']}")
         if bb.get('is_squeeze'):
-            lines.append(f"   ⚡ Squeeze detected!")
+            lines.append(f"   ⚡ SQUEEZE - Expect big move!")
+        lines.append(f"   _{bb['recommendation']}_")
         lines.append("")
 
-    # Volume Delta
+    # Volume Delta with action
     if not delta.get('error'):
-        delta_emoji = "🟢" if 'buying' in delta['signal'] else "🔴" if 'selling' in delta['signal'] else "🟡"
-        lines.append(f"**Volume Delta:** {delta_emoji}")
-        lines.append(f"   Buy Pressure: {delta['buy_pressure_pct']}% | Sell: {delta['sell_pressure_pct']}%")
-        lines.append(f"   Trend: {delta['delta_trend']}")
+        delta_action = delta.get('action', 'HOLD')
+        delta_emoji = "🟢" if 'BUY' in delta_action else "🔴" if 'PROFIT' in delta_action or 'SELL' in delta_action or 'REDUCE' in delta_action else "🟡"
+        lines.append(f"**Volume Delta:** → {delta_emoji} {delta_action}")
+        lines.append(f"   Buy: {delta['buy_pressure_pct']}% | Sell: {delta['sell_pressure_pct']}% | Trend: {delta['delta_trend']}")
+        lines.append(f"   _{delta['recommendation']}_")
         lines.append("")
 
     lines.append("━━━━━━━━━━━━━━━━━━━━━")
-    lines.append(f"_Note: Not financial advice. Do your own research._")
+    lines.append(f"⚠️ _Not financial advice. Do your own research._")
 
     return "\n".join(lines)
 

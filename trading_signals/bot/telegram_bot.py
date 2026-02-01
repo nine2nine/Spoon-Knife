@@ -722,32 +722,35 @@ async def rsi_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"❌ Error: {rsi['error']}")
         return
 
-    # Emoji based on signal
-    if rsi['signal'] == 'overbought':
-        emoji = "🔴"
-    elif rsi['signal'] == 'oversold':
-        emoji = "🟢"
-    elif rsi['signal'] == 'bullish':
-        emoji = "📈"
-    elif rsi['signal'] == 'bearish':
-        emoji = "📉"
+    # Action emoji
+    action = rsi.get('action', 'HOLD')
+    if 'BUY' in action:
+        action_emoji = "🟢"
+    elif 'PROFIT' in action or 'SELL' in action:
+        action_emoji = "🔴"
     else:
-        emoji = "🟡"
+        action_emoji = "🟡"
 
     response = f"""
 📊 **{symbol} RSI Analysis**
 
-**RSI ({rsi['period']}):** {rsi['value']} {emoji}
+━━━━━━━━━━━━━━━━━━━━━
+🎯 **ACTION: {action_emoji} {action}**
+━━━━━━━━━━━━━━━━━━━━━
+
+**RSI ({rsi['period']}):** {rsi['value']}
 
 **Signal:** {rsi['signal'].replace('_', ' ').title()}
 
 **Interpretation:**
-• RSI > 70: Overbought (consider selling)
-• RSI < 30: Oversold (consider buying)
+• RSI > 70: Overbought → Take Profits
+• RSI < 30: Oversold → Buy Opportunity
 • RSI 30-70: Normal range
 
 **Recommendation:**
 💡 {rsi['recommendation']}
+
+⚠️ _Not financial advice._
 """
     await update.message.reply_text(response, parse_mode='Markdown')
 
@@ -780,34 +783,40 @@ async def macd_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"❌ Error: {macd['error']}")
         return
 
-    # Emoji based on signal
-    if 'bullish' in macd['signal']:
-        emoji = "🟢"
-    elif 'bearish' in macd['signal']:
-        emoji = "🔴"
+    # Action emoji
+    action = macd.get('action', 'HOLD')
+    if 'BUY' in action:
+        action_emoji = "🟢"
+    elif 'PROFIT' in action or 'SELL' in action or 'REDUCE' in action:
+        action_emoji = "🔴"
     else:
-        emoji = "🟡"
+        action_emoji = "🟡"
 
     crossover_text = ""
     if macd.get('crossover'):
-        cross_emoji = "⚡"
-        crossover_text = f"\n**Crossover:** {cross_emoji} {macd['crossover'].replace('_', ' ').title()}"
+        crossover_text = f"\n⚡ **{macd['crossover'].replace('_', ' ').title()}**"
 
     response = f"""
 📊 **{symbol} MACD Analysis**
+
+━━━━━━━━━━━━━━━━━━━━━
+🎯 **ACTION: {action_emoji} {action}**
+━━━━━━━━━━━━━━━━━━━━━
 
 **Settings:** {macd['settings']}
 
 **Values:**
 • MACD Line: {macd['macd_line']}
 • Signal Line: {macd['signal_line']}
-• Histogram: {macd['histogram']} {emoji}
+• Histogram: {macd['histogram']}
 {crossover_text}
 
 **Signal:** {macd['signal'].replace('_', ' ').title()}
 
 **Recommendation:**
 💡 {macd['recommendation']}
+
+⚠️ _Not financial advice._
 """
     await update.message.reply_text(response, parse_mode='Markdown')
 
@@ -840,18 +849,23 @@ async def bb_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"❌ Error: {bb['error']}")
         return
 
-    # Emoji based on position
-    if bb['signal'] in ['above_upper', 'near_upper']:
-        emoji = "🔴"
-    elif bb['signal'] in ['below_lower', 'near_lower']:
-        emoji = "🟢"
+    # Action emoji
+    action = bb.get('action', 'HOLD')
+    if 'BUY' in action:
+        action_emoji = "🟢"
+    elif 'PROFIT' in action or 'SELL' in action:
+        action_emoji = "🔴"
     else:
-        emoji = "🟡"
+        action_emoji = "🟡"
 
-    squeeze_text = "⚡ **Squeeze detected!** Expect volatility expansion." if bb.get('is_squeeze') else ""
+    squeeze_text = "⚡ **SQUEEZE DETECTED!** Expect big move soon." if bb.get('is_squeeze') else ""
 
     response = f"""
 📊 **{symbol} Bollinger Bands**
+
+━━━━━━━━━━━━━━━━━━━━━
+🎯 **ACTION: {action_emoji} {action}**
+━━━━━━━━━━━━━━━━━━━━━
 
 **Settings:** {bb['settings']}
 
@@ -861,7 +875,7 @@ async def bb_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 • Lower: ${bb['lower_band']}
 
 **Current:**
-• Price: ${bb['current_price']} {emoji}
+• Price: ${bb['current_price']}
 • %B: {bb['percent_b']} (0=lower, 1=upper)
 • Band Width: {bb['band_width']}%
 
@@ -871,6 +885,8 @@ async def bb_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 **Recommendation:**
 💡 {bb['recommendation']}
+
+⚠️ _Not financial advice._
 """
     await update.message.reply_text(response, parse_mode='Markdown')
 
