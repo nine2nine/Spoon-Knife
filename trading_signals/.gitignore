@@ -1,0 +1,58 @@
+# Trading Signals App - Git Ignore File
+# These files/folders will NOT be tracked by git
+
+# ============================================================
+# SENSITIVE FILES - Never commit these!
+# ============================================================
+.env
+*.env
+.env.*
+!.env.example
+
+# ============================================================
+# PYTHON
+# ============================================================
+# Compiled Python files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environments
+venv/
+env/
+.venv/
+.env/
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+*.egg
+
+# ============================================================
+# IDE / EDITOR
+# ============================================================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ============================================================
+# DATABASE (optional - you may want to keep or ignore)
+# ============================================================
+# Uncomment the next line if you don't want to track the database
+# data/*.db
+
+# ============================================================
+# LOGS
+# ============================================================
+*.log
+logs/
+
+# ============================================================
+# OS FILES
+# ============================================================
+.DS_Store
+Thumbs.db

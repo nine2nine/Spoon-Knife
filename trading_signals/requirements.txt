@@ -1,0 +1,26 @@
+# Trading Signals App - Python Dependencies
+# Install all dependencies with: pip install -r requirements.txt
+
+# ============================================================
+# CORE DEPENDENCIES
+# ============================================================
+
+# yfinance - Fetches stock market data from Yahoo Finance
+# We use this to get current prices, historical data, and stock info
+yfinance>=0.2.36
+
+# python-telegram-bot - Creates and manages the Telegram bot
+# This library handles all communication with Telegram's API
+python-telegram-bot>=21.0
+
+# python-dotenv - Loads configuration from .env files
+# Keeps sensitive data (like API tokens) out of the code
+python-dotenv>=1.0.0
+
+# ============================================================
+# OPTIONAL (useful for future development)
+# ============================================================
+
+# pandas - Data analysis library (included with yfinance)
+# Useful for analyzing stock data in tabular format
+pandas>=2.0.0
