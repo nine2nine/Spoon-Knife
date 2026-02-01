@@ -79,3 +79,24 @@ PRICE_DECIMALS = 2
 
 # How many decimal places to show for percentages
 PERCENT_DECIMALS = 2
+
+
+# ============================================================
+# FIBONACCI ALERT SETTINGS
+# ============================================================
+# How close (in %) the price needs to be to a Fibonacci level to trigger an alert
+# For example, 3.0 means within 3% of the level
+FIBONACCI_ALERT_THRESHOLD = 3.0
+
+# How often to check for alerts (in minutes)
+# Set to 0 to disable automatic checking
+ALERT_CHECK_INTERVAL_MINUTES = 30
+
+# Fibonacci period for alert calculations
+# Options: 1mo, 3mo, 6mo, 1y
+FIBONACCI_PERIOD = "3mo"
+
+# Your Telegram chat ID for receiving alerts
+# You can get this by messaging @userinfobot on Telegram
+# Leave empty to disable automatic alerts
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")

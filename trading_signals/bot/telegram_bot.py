@@ -44,6 +44,13 @@ from market_data.fetcher import (
     format_quote_message,
     get_stock_info
 )
+from analysis.fibonacci import (
+    calculate_fibonacci_levels,
+    check_near_support,
+    check_multiple_stocks,
+    format_fibonacci_message
+)
+from bot.alert_monitor import get_monitor, run_alert_loop
 
 # ============================================================
 # LOGGING SETUP
@@ -114,6 +121,19 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
   Example: `/add AAPL`
 • `/remove SYMBOL` - Remove from watchlist
   Example: `/remove AAPL`
+
+**📐 Fibonacci Analysis:**
+• `/fib SYMBOL` - Show Fibonacci support/resistance
+  Example: `/fib NVDA`
+  Example: `/fib NVDA 6mo` (6 month period)
+• `/scan` - Find stocks near support/resistance
+  Example: `/scan` (default 3% threshold)
+  Example: `/scan 5` (5% threshold)
+
+**🔔 Automatic Alerts:**
+• `/alerts` - Check alert status
+• `/alerts on` - Enable auto notifications
+• `/alerts off` - Disable notifications
 
 **ℹ️ Info Commands:**
 • `/info SYMBOL` - Get detailed stock info
@@ -389,6 +409,218 @@ async def info_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(response, parse_mode='Markdown')
 
 
+async def fib_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Handle the /fib command.
+
+    Shows Fibonacci retracement levels for a stock.
+    These levels indicate potential support and resistance prices.
+
+    Usage: /fib SYMBOL [period]
+    Examples:
+        /fib NVDA        (uses default 3 month period)
+        /fib NVDA 1mo    (uses 1 month period)
+        /fib NVDA 6mo    (uses 6 month period)
+    """
+    if not context.args:
+        await update.message.reply_text(
+            "❓ Please provide a stock symbol.\n\n"
+            "Usage: `/fib SYMBOL [period]`\n"
+            "Examples:\n"
+            "  `/fib NVDA` - 3 month analysis\n"
+            "  `/fib NVDA 1mo` - 1 month\n"
+            "  `/fib NVDA 6mo` - 6 months\n\n"
+            "Periods: 1mo, 3mo, 6mo, 1y",
+            parse_mode='Markdown'
+        )
+        return
+
+    symbol = context.args[0].upper()
+
+    # Check for optional period argument
+    period = "3mo"  # default
+    if len(context.args) > 1:
+        period = context.args[1].lower()
+        valid_periods = ["1mo", "3mo", "6mo", "1y"]
+        if period not in valid_periods:
+            await update.message.reply_text(
+                f"⚠️ Invalid period '{period}'.\n\n"
+                f"Valid periods: {', '.join(valid_periods)}"
+            )
+            return
+
+    await update.message.chat.send_action("typing")
+
+    # Calculate Fibonacci levels
+    fib_data = calculate_fibonacci_levels(symbol, period)
+
+    if fib_data.get('error'):
+        await update.message.reply_text(
+            f"❌ Error calculating Fibonacci levels for {symbol}:\n"
+            f"{fib_data['error']}"
+        )
+        return
+
+    # Format and send the response
+    response = format_fibonacci_message(fib_data)
+    await update.message.reply_text(response, parse_mode='Markdown')
+
+
+async def scan_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Handle the /scan command.
+
+    Scans all watchlist stocks to find any that are near
+    Fibonacci support or resistance levels.
+
+    Usage: /scan [threshold]
+    Examples:
+        /scan       (default 3% threshold)
+        /scan 5     (5% threshold - finds more stocks)
+        /scan 2     (2% threshold - stricter)
+    """
+    # Check for optional threshold argument
+    threshold = 3.0  # default 3%
+    if context.args:
+        try:
+            threshold = float(context.args[0])
+            if threshold <= 0 or threshold > 20:
+                await update.message.reply_text(
+                    "⚠️ Threshold should be between 0.1 and 20 percent."
+                )
+                return
+        except ValueError:
+            await update.message.reply_text(
+                "⚠️ Invalid threshold. Please use a number.\n"
+                "Example: `/scan 5` for 5%",
+                parse_mode='Markdown'
+            )
+            return
+
+    # Get watchlist stocks
+    db = WatchlistDB()
+    stocks = db.get_all_stocks()
+
+    if not stocks:
+        await update.message.reply_text(
+            "📋 Your watchlist is empty!\n\n"
+            "Add stocks with: /add SYMBOL"
+        )
+        return
+
+    status_msg = await update.message.reply_text(
+        f"🔍 Scanning {len(stocks)} stocks for support/resistance levels..."
+    )
+
+    await update.message.chat.send_action("typing")
+
+    # Check all stocks
+    alerts = check_multiple_stocks(stocks, threshold)
+
+    if not alerts:
+        await status_msg.edit_text(
+            f"✅ Scan complete!\n\n"
+            f"No stocks are within {threshold}% of Fibonacci levels.\n\n"
+            f"Try `/scan 5` for a wider search.",
+            parse_mode='Markdown'
+        )
+        return
+
+    # Build response with all alerts
+    lines = [
+        f"🎯 **Fibonacci Alert Scan**",
+        f"Threshold: {threshold}%",
+        f"",
+        f"**Stocks near key levels:**",
+        ""
+    ]
+
+    for alert in alerts:
+        symbol = alert['symbol']
+        price = alert['current_price']
+        trend = alert['trend']
+
+        if alert['levels_nearby']:
+            nearest = alert['levels_nearby'][0]
+            level_name = nearest['name']
+            level_price = nearest['price']
+            distance = nearest['distance_percent']
+            position = nearest['position']
+
+            level_type = "support" if trend == "uptrend" else "resistance"
+            trend_emoji = "📈" if trend == "uptrend" else "📉"
+
+            lines.append(
+                f"{trend_emoji} **{symbol}** ${price}\n"
+                f"   → {position} {level_name} {level_type} (${level_price})\n"
+                f"   → {distance:.1f}% away"
+            )
+            lines.append("")
+
+    lines.append(f"Use `/fib SYMBOL` for detailed levels.")
+
+    response = "\n".join(lines)
+    await status_msg.edit_text(response, parse_mode='Markdown')
+
+
+async def alerts_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Handle the /alerts command.
+
+    Controls automatic Fibonacci alert monitoring.
+    When enabled, the bot will send notifications when stocks
+    in your watchlist are near support/resistance levels.
+
+    Usage:
+        /alerts      - Show alert status
+        /alerts on   - Enable automatic alerts
+        /alerts off  - Disable automatic alerts
+    """
+    monitor = get_monitor()
+    chat_id = str(update.effective_chat.id)
+
+    # Check for on/off argument
+    if context.args:
+        action = context.args[0].lower()
+
+        if action == "on":
+            monitor.set_chat_id(chat_id)
+            monitor.enable()
+            await update.message.reply_text(
+                "✅ **Alerts Enabled!**\n\n"
+                f"I'll check your watchlist every {monitor.interval_minutes} minutes "
+                f"and notify you when stocks are within {monitor.threshold}% "
+                "of Fibonacci support/resistance levels.\n\n"
+                "Use `/alerts off` to disable.",
+                parse_mode='Markdown'
+            )
+            return
+
+        elif action == "off":
+            monitor.disable()
+            await update.message.reply_text(
+                "🔴 **Alerts Disabled**\n\n"
+                "You won't receive automatic notifications.\n"
+                "Use `/alerts on` to re-enable.",
+                parse_mode='Markdown'
+            )
+            return
+
+        else:
+            await update.message.reply_text(
+                "❓ Unknown option. Use:\n"
+                "• `/alerts on` - Enable alerts\n"
+                "• `/alerts off` - Disable alerts\n"
+                "• `/alerts` - Check status",
+                parse_mode='Markdown'
+            )
+            return
+
+    # No arguments - show status
+    status = monitor.get_status_message()
+    await update.message.reply_text(status, parse_mode='Markdown')
+
+
 async def unknown_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """
     Handle unknown commands.
@@ -476,6 +708,9 @@ def run_bot():
     application.add_handler(CommandHandler("add", add_command))
     application.add_handler(CommandHandler("remove", remove_command))
     application.add_handler(CommandHandler("info", info_command))
+    application.add_handler(CommandHandler("fib", fib_command))
+    application.add_handler(CommandHandler("scan", scan_command))
+    application.add_handler(CommandHandler("alerts", alerts_command))
 
     # Handle unknown commands (must be added last)
     application.add_handler(
@@ -486,10 +721,22 @@ def run_bot():
     application.add_error_handler(error_handler)
 
     # --------------------------------------------------------
+    # SET UP BACKGROUND ALERT MONITORING
+    # --------------------------------------------------------
+    # This creates a background task that checks for Fibonacci alerts
+    async def post_init(app):
+        """Start the alert monitoring loop after bot initializes."""
+        import asyncio
+        asyncio.create_task(run_alert_loop(app))
+
+    application.post_init = post_init
+
+    # --------------------------------------------------------
     # START THE BOT
     # --------------------------------------------------------
     print("\n✅ Bot is running! Press Ctrl+C to stop.")
     print("💬 Open Telegram and message your bot to test.")
+    print("📐 Use /alerts on to enable Fibonacci notifications.")
     print("=" * 50 + "\n")
 
     # Start polling for messages
